@@ -1,0 +1,572 @@
+{
+  "name": "MySivi – Facebook Ads Intelligence",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "5b2eb058-5f51-4522-92de-d7814050898b",
+      "name": "When clicking ‘Execute workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.apify.com/v2/datasets/RacSxhdzLgSOxDPtR/items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5a1519fe-b41b-4e43-8d2b-acd9350f1263",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "credentials": {
+        "httpTemplatedCustomAuth": {
+          "id": "wTpJDTcai4Nk2iay",
+          "name": "Apify API Token (HAREESHWARA P)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.snapshot.cards[0].videoHdUrl }}",
+        "options": {}
+      },
+      "id": "94e6aa43-9d37-4889-b8e5-70c39db09671",
+      "name": "HTTP Request1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// clean each ad, but keep the downloaded video attached\nconst out = [];\n\nfor (const item of $input.all()) {\n  const ad = item.json;\n  const snap = ad.snapshot || {};\n  const card = (snap.cards && snap.cards[0]) || {};\n\n  const adId = ad.adArchiveID || ad.adArchiveId || ad.adId || null;\n\n  out.push({\n    json: {\n      adId: adId,\n      adLibraryLink: adId ? 'https://www.facebook.com/ads/library/?id=' + adId : null,\n      pageName: snap.pageName || ad.pageName,\n      headline: card.title || snap.title || null,\n      body: card.body || (snap.body && snap.body.text) || null,\n      cta: card.ctaText || snap.ctaText || null,\n      startDate: ad.startDateFormatted || ad.startDate || null,\n      videoUrl: card.videoHdUrl || card.videoSdUrl || null,\n      cardCount: (snap.cards || []).length\n    },\n    binary: item.binary   // keeps the video file\n  });\n}\n\nreturn out;"
+      },
+      "id": "dd8f3782-5745-49d7-aefe-0d3fd1367649",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "compare": "selectedFields",
+        "fieldsToCompare": "adId",
+        "options": {}
+      },
+      "id": "febbda6d-5a2b-4a1b-b5dc-a0c0b152d184",
+      "name": "Remove Duplicates",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "maxItems": 10,
+        "keep": "lastItems"
+      },
+      "id": "1e282315-6aaf-405f-853e-e5039d65f292",
+      "name": "Limit",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.5 Flash Lite"
+        },
+        "text": "=You are a marketing analyst. Watch this Facebook video ad for MySivi, an AI spoken English app in India.\n\nFacebook text for this ad:\nHeadline: {{ $json.headline }}\nCaption: {{ $json.body }}\nCTA button: {{ $json.cta }}\n\nReturn ONLY valid JSON, no markdown, with exactly these keys:\nvideo_hook: what is said or shown in the first 3 seconds (max 20 words, in English)\ncaption_hook: first line of the caption (max 15 words, in English)\nbody: main message (max 30 words, in English)\nvideo_cta: CTA said or shown in the video, or null\non_screen_text: the 5 most important text lines on screen\nlanguage: language spoken\naudience: who it is for (max 12 words)\npain_point: the problem it talks about (max 12 words)\noffer: the offer shown (max 12 words)\nscores: object with hook, clarity, offer, video, cta, trust, each 1 to 10\nevidence_hook, evidence_clarity, evidence_offer, evidence_video, evidence_cta, evidence_trust: each is its own key with one short sentence (max 12 words) explaining that score, and saying if it comes from the video or the caption.\nweakness: max 20 words\nsuggestion: max 20 words\n\nScoring rules: be strict. 5 is an average Indian app ad. Give 8 or more only if this ad clearly does that part better than most ads. Use the full range.\nUse null if you cannot see or hear something. Do not guess.",
+        "inputType": "binary",
+        "options": {
+          "maxOutputTokens": 8192
+        }
+      },
+      "id": "d792ddff-30f8-4fec-a6bf-990f7e37ebfc",
+      "name": "Analyze video",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "n4toZHYV9A8bT79c",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1) read gemini's answer, 2) calculate the score, 3) add the ad details back\n\n// how much each score counts (total = 100)\nconst weights = { hook: 20, clarity: 20, offer: 15, video: 20, cta: 15, trust: 10 };\n\n// try to read the json. if it is broken, remove the evidence part and try again\nfunction readJson(text) {\n  try {\n    return JSON.parse(text);\n  } catch (e) {}\n\n  const withoutEvidence = text.replace(/\"evidence\"\\s*:\\s*\\{[\\s\\S]*?\\}\\s*,\\s*(?=\"weakness\")/, '');\n  try {\n    return JSON.parse(withoutEvidence);\n  } catch (e) {}\n\n  return null;\n}\n\nconst geminiItems = $input.all();\nconst adItems = $('Limit').all();   // the ads, in the same order as gemini's answers\n\nconst results = [];\n\nfor (let i = 0; i < geminiItems.length; i++) {\n  const ad = adItems[i].json;\n  const g = geminiItems[i].json;\n\n  // join all parts of the answer into one text\n  let text = g.content.parts.map(p => p.text || '').join('');\n\n  // remove ```json marks if gemini added them\n  text = text.replace(/```json/g, '').replace(/```/g, '').trim();\n\n  const analysis = readJson(text);\n\n  // fix: gemini sometimes repeats video_cta and puts an evidence sentence in it\n  if (analysis && typeof analysis.video_cta === 'string' && /from video/i.test(analysis.video_cta)) {\n    analysis.video_cta = null;\n  }\n\n  // score each part out of 10, then change it to the weight\n  let total = null;\n  if (analysis && analysis.scores) {\n    total = 0;\n    for (const key in weights) {\n      const s = Number(analysis.scores[key]) || 0;\n      total = total + (s / 10) * weights[key];\n    }\n    total = Math.round(total * 10) / 10;\n  }\n\n  results.push({\n    json: {\n      adId: ad.adId,\n      adLibraryLink: ad.adLibraryLink,\n      pageName: ad.pageName,\n      startDate: ad.startDate,\n      headline: ad.headline,\n      caption: ad.body,\n      cta: ad.cta,\n      analysis: analysis,\n      totalScore: total,\n      finishReason: g.finishReason,\n      parseError: analysis === null\n    }\n  });\n}\n\nreturn results;"
+      },
+      "id": "3e87941f-a494-453b-9a1d-a275dae2061d",
+      "name": "Code in JavaScript1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// sort ads by total score, mark the winner, and make one clean row per ad\nconst ads = $input.all().map(i => i.json);\n\n// highest score first. ads with a broken json go to the bottom\nads.sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0));\n\nconst rows = [];\nfor (let i = 0; i < ads.length; i++) {\n  const ad = ads[i];\n  const a = ad.analysis || {};\n  const sc = a.scores || {};\n\n  rows.push({\n    json: {\n      rank: i + 1,\n      winner: i === 0,\n      adId: ad.adId,\n      adLibraryLink: ad.adLibraryLink,\n      pageName: ad.pageName,\n      startDate: ad.startDate,\n      language: a.language || null,\n      videoHook: a.video_hook || null,\n      captionHook: a.caption_hook || null,\n      body: a.body || null,\n      videoCta: a.video_cta || null,\n      buttonCta: ad.cta,\n      audience: a.audience || null,\n      painPoint: a.pain_point || null,\n      offer: a.offer || null,\n      scoreHook: sc.hook,\n      scoreClarity: sc.clarity,\n      scoreOffer: sc.offer,\n      scoreVideo: sc.video,\n      scoreCta: sc.cta,\n      scoreTrust: sc.trust,\n      totalScore: ad.totalScore,\n      weakness: a.weakness || null,\n      suggestion: a.suggestion || null,\n      evidence: ['hook','clarity','offer','video','cta','trust'].map(k => k + ': ' + (a['evidence_' + k] || '-')).join(' | ')\n    }\n  });\n}\n\nreturn rows;"
+      },
+      "id": "30330907-d20c-4e5d-a261-a9fcb63b12fe",
+      "name": "Code in JavaScript2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1m7QtShs2d9aJzlGig1GLkpCKrE1J1xZzDPEOkYgOTQ8",
+          "mode": "list",
+          "cachedResultName": "MySivi Ads Analysis",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1m7QtShs2d9aJzlGig1GLkpCKrE1J1xZzDPEOkYgOTQ8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1m7QtShs2d9aJzlGig1GLkpCKrE1J1xZzDPEOkYgOTQ8/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "rank",
+              "displayName": "rank",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "winner",
+              "displayName": "winner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "adId",
+              "displayName": "adId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "adLibraryLink",
+              "displayName": "adLibraryLink",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "videoHook",
+              "displayName": "videoHook",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "captionHook",
+              "displayName": "captionHook",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "videoCta",
+              "displayName": "videoCta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "buttonCta",
+              "displayName": "buttonCta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "totalScore",
+              "displayName": "totalScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "weakness",
+              "displayName": "weakness",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "suggestion",
+              "displayName": "suggestion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "evidence",
+              "displayName": "evidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "pageName",
+              "displayName": "pageName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "startDate",
+              "displayName": "startDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "language",
+              "displayName": "language",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "audience",
+              "displayName": "audience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "painPoint",
+              "displayName": "painPoint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "offer",
+              "displayName": "offer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "scoreHook",
+              "displayName": "scoreHook",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "scoreClarity",
+              "displayName": "scoreClarity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "scoreOffer",
+              "displayName": "scoreOffer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "scoreVideo",
+              "displayName": "scoreVideo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "scoreCta",
+              "displayName": "scoreCta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "scoreTrust",
+              "displayName": "scoreTrust",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "3e52cd6b-5e94-4ecc-a68d-d6dfa425b7a5",
+      "name": "Append row in sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2016,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Wuq12jq7qsdQO81f",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Remove Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Duplicates": {
+      "main": [
+        [
+          {
+            "node": "Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit": {
+      "main": [
+        [
+          {
+            "node": "Analyze video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze video": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "cf99cf1b-d7a8-4b5c-8d79-69747bf13fb6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "44664ef87fa039d2794d3f67e0dedd9254340bc8d6d4944f6acbba5fab181410"
+  },
+  "nodeGroups": [],
+  "id": "8PPjRTXRiPkM3rQs",
+  "tags": []
+}
